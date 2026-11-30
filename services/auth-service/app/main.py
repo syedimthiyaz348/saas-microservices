@@ -3,11 +3,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.database import engine, Base, get_db
 from app import models  # noqa: F401 (registers models with Base)
+from app.router import router as auth_router
 
 # Creates the 'organizations' and 'users' tables in auth_db if they don't exist yet
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Auth Microservice")
+
+app.include_router(auth_router)
 
 
 @app.get("/health")

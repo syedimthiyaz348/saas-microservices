@@ -1,0 +1,20 @@
+from fastapi import FastAPI, Depends
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+from app.database import engine, Base, get_db
+from app import models  # noqa: F401 (registers models with Base)
+
+# Creates the 'organizations' and 'users' tables in auth_db if they don't exist yet
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="Auth Microservice")
+
+
+@app.get("/health")
+def health_check(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {
+        "service": "auth-service",
+        "status": "running",
+        "database": "connected"
+    }

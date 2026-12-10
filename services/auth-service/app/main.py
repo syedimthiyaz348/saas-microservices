@@ -13,7 +13,7 @@ app = FastAPI(title="Auth Microservice")
 app.include_router(auth_router)
 
 
-@app.get("/health")
+@app.get("/")
 def health_check(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     return {

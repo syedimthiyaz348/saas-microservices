@@ -1,0 +1,11 @@
+.venv\Scripts\activate.bat
+cd services\auth-service
+set PYTHONPATH=C:\Users\FinCity\Documents\GitHub\saas-microservices
+uvicorn app.main:app --reload --port 8000
+
+
+
+.venv\Scripts\activate.bat
+cd services\notification-service
+set PYTHONPATH=C:\Users\FinCity\Documents\GitHub\saas-microservices
+uvicorn app.main:app --reload --port 8001

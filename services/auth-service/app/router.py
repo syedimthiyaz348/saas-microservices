@@ -32,7 +32,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     user = User(
         email=payload.email,
         hashed_password=hash_password(payload.password),
-        role="admin",
+        role=payload.role,
         organisation_id=payload.organisation_id
     )
     db.add(user)
@@ -103,3 +103,19 @@ def get_current_user(
         )
 
     return user
+
+@router.get("/organisations", response_model=list[OrganisationResponse])
+def get_all_organisations(db: Session = Depends(get_db)):
+    organisations = db.query(Organisation).all()
+    return organisations
+
+
+@router.get('/users', response_model= list[UserResponse])
+def get_all_users(organisationId: int | None = None, db: Session = Depends(get_db) ):
+    if(organisationId is None):
+        return db.query(User).all()
+    return db.query(User).filter(User.organisation_id == organisationId).all()
+
+@router.get('/users/{userId}', response_model= UserResponse)
+def get_all_users(userId: int, db: Session = Depends(get_db) ):
+    return db.query(User).filter(User.id == userId).first()

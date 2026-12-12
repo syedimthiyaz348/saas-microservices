@@ -7,6 +7,7 @@ class RegisterRequest(BaseModel):
     organisation_id: int
     email: EmailStr
     password: str
+    role : str = "admin"
 
 
 # What the client sends when logging in

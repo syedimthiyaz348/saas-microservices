@@ -2,12 +2,11 @@ from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field
 
 
-# What the client sends when signing up a new company + admin user
+# What the client sends when signing up a new company + admin user (Onboarding)
 class RegisterRequest(BaseModel):
-    organisation_id: int
+    organisation_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
-    password: str
-    role : str = "admin"
+    password: str = Field(min_length=8, max_length=72)
 
 
 # What the client sends when logging in
@@ -23,22 +22,36 @@ class TokenResponse(BaseModel):
 
 
 class OrganisationCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
+    organisation_name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=72)
+
 
 class OrganisationResponse(BaseModel):
-    id : int
-    name : str
-    created_at : datetime
+    id: int
+    organisation_name: str
+    email: EmailStr
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 
+
+
+class ProfileResponse(BaseModel):
+    id: int
+    name: str
+    organisation_id: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 # What our API sends back when returning user info (notice: NO hashed_password!)
 class UserResponse(BaseModel):
     id: int
     email: EmailStr
-    role: str
     organisation_id: int
+    profile_id: int
+    profile: ProfileResponse
 
     model_config = {"from_attributes": True}

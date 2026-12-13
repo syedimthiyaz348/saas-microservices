@@ -1,10 +1,9 @@
-from pydantic.types import PaymentCardBrand
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Organisation, User
+from app.models import Organisation, Profile, User
 from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, OrganisationCreate
 from app.security import hash_password, verify_password, create_access_token, decode_access_token
 
@@ -12,31 +11,61 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 bearer_scheme = HTTPBearer()
 
 
-# 1. REGISTER: Create a new organisation + its first Admin User
+# 1. REGISTER (Onboarding): Create a new Organisation + default Profiles + its first Admin User
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
-    # Check if email is already registered
-    existing_user = db.query(User).filter(User.email == payload.email).first()
+    normalized_email = payload.email.lower().strip()
+    existing_user = db.query(User).filter(User.email == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email is already registered"
         )
 
-    org = db.query(Organisation).filter(Organisation.id == payload.organisation_id).first()
-    if not org:
+    clean_org_name = payload.organisation_name.strip()
+    if len(clean_org_name) < 2:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="organisation not found"
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Organisation name must be at least 2 characters"
         )
+    if db.query(Organisation).filter(Organisation.organisation_name == clean_org_name).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Organisation with this name already exists"
+        )
+    if db.query(Organisation).filter(Organisation.email == normalized_email).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Organisation email is already registered"
+        )
+
+    hashed_pw = hash_password(payload.password)
+
+    # 1. Create the Organisation
+    org = Organisation(
+        organisation_name=clean_org_name,
+        email=normalized_email,
+        hashed_password=hashed_pw,
+    )
+    db.add(org)
+    db.flush()  # Generates org.id without finishing the transaction yet
+
+    # 2. Seed default Profiles (admin, manager, staff) for this Organisation
+    admin_profile = Profile(name="admin", organisation_id=org.id)
+    manager_profile = Profile(name="manager", organisation_id=org.id)
+    staff_profile = Profile(name="staff", organisation_id=org.id)
+    db.add_all([admin_profile, manager_profile, staff_profile])
+    db.flush()
+
+    # 3. Create the first Admin User linked to that Organisation and admin Profile
     user = User(
-        email=payload.email,
-        hashed_password=hash_password(payload.password),
-        role=payload.role,
-        organisation_id=payload.organisation_id
+        email=normalized_email,
+        hashed_password=hashed_pw,
+        organisation_id=org.id,
+        profile_id=admin_profile.id,
     )
     db.add(user)
-    db.commit()       # Saves both org and user together in one safe transaction
+    db.commit()       # Saves org, profiles, and user together in one safe transaction
     db.refresh(user)  # Reloads user with its generated database ID
 
     return user
@@ -45,7 +74,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 # 2. LOGIN: Verify credentials and return a JWT Token
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email).first()
+    normalized_email = payload.email.lower().strip()
+    user = db.query(User).filter(User.email == normalized_email).first()
 
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(
@@ -53,27 +83,36 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             detail="Invalid email or password"
         )
 
-    # Pack the user's ID, org ID, and role inside the JWT token
+    # Pack the user's ID, org ID, and profile inside the JWT token
     token = create_access_token(data={
         "sub": str(user.id),
         "org_id": user.organisation_id,
-        "role": user.role
+        "profile": user.profile.name
     })
 
     return {"access_token": token, "token_type": "bearer"}
 
-@router.post("/organisation", response_model= OrganisationResponse, status_code= status.HTTP_201_CREATED)
+@router.post("/organisation", response_model=OrganisationResponse, status_code=status.HTTP_201_CREATED)
 def create_organisation(payload: OrganisationCreate, db: Session = Depends(get_db)):
-    clean_name = payload.name.strip()
+    clean_name = payload.organisation_name.strip()
+    normalized_email = payload.email.lower().strip()
 
-    existing = db.query(Organisation).filter(Organisation.name == clean_name).first()
-    if existing:
+    if db.query(Organisation).filter(Organisation.organisation_name == clean_name).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="organisation with this name already exists",
         )
+    if db.query(Organisation).filter(Organisation.email == normalized_email).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="organisation email is already registered",
+        )
 
-    org = Organisation(name=clean_name)
+    org = Organisation(
+        organisation_name=clean_name,
+        email=normalized_email,
+        hashed_password=hash_password(payload.password),
+    )
     db.add(org)
     db.commit()
     db.refresh(org)

@@ -33,19 +33,12 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_409_CONFLICT,
             detail="Organisation with this name already exists"
         )
-    if db.query(Organisation).filter(Organisation.email == normalized_email).first():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Organisation email is already registered"
-        )
 
     hashed_pw = hash_password(payload.password)
 
     # 1. Create the Organisation
     org = Organisation(
-        organisation_name=clean_org_name,
-        email=normalized_email,
-        hashed_password=hashed_pw,
+        organisation_name=clean_org_name
     )
     db.add(org)
     db.flush()  # Generates org.id without finishing the transaction yet

@@ -30,7 +30,6 @@ class OrganisationCreate(BaseModel):
 class OrganisationResponse(BaseModel):
     id: int
     organisation_name: str
-    email: EmailStr
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -50,8 +49,7 @@ class ProfileResponse(BaseModel):
 class UserResponse(BaseModel):
     id: int
     email: EmailStr
-    organisation_id: int
-    profile_id: int
     profile: ProfileResponse
+    organisation : OrganisationResponse
 
     model_config = {"from_attributes": True}

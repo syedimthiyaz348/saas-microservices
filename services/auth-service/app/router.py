@@ -1,3 +1,4 @@
+from fastapi.openapi.utils import status_code_ranges
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -151,3 +152,44 @@ def get_all_users(organisationId: int | None = None, db: Session = Depends(get_d
 @router.get('/users/{userId}', response_model= UserResponse)
 def get_all_users(userId: int, db: Session = Depends(get_db) ):
     return db.query(User).filter(User.id == userId).first()
+
+@router.delete("/organisation/{organisationId}", status_code=status.HTTP_200_OK)
+def deleteOrganisation(organisationId: int, db: Session = Depends(get_db)):
+    org = db.query(Organisation).filter(Organisation.id == organisationId).first()
+    if not org:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Organisation not found",
+        )
+    db.query(User).filter(User.organisation_id == organisationId).delete()
+    db.query(Profile).filter(Profile.organisation_id == organisationId).delete()
+    db.delete(org)
+    db.commit()
+
+    return {"detail": f"Organisation {org.organisation_name} deleted"}
+
+@router.put("/inactive/{userId}", status_code= status.HTTP_200_OK)
+def inactive(userId : int, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == userId).first()
+    if not user:
+        raise HTTPException(
+            status_code = status.HTTP_404_NOT_FOUND,
+            detail = "User not found",
+        )
+    user.is_active = False
+    db.commit()
+    db.refresh(user)
+    return {"detail": f"user with email {user.email} is now inactive"}
+
+@router.put("/active/{userId}", status_code= status.HTTP_200_OK)
+def inactive(userId : int, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == userId).first()
+    if not user:
+        raise HTTPException(
+            status_code = status.HTTP_404_NOT_FOUND,
+            detail = "User not found",
+        )
+    user.is_active = True
+    db.commit()
+    db.refresh(user)
+    return {"detail": f"user with email {user.email} is now active"}

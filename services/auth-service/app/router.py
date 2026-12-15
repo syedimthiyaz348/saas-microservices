@@ -6,14 +6,16 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Organisation, Profile, User
 from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, OrganisationCreate
-from app.security import hash_password, verify_password, create_access_token, decode_access_token
+from app.security import hash_password, verify_password, create_access_token, decode_access_token, get_current_user
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+public_router = APIRouter(prefix="/auth", tags=["Authentication"])
+router = APIRouter(prefix="/auth", tags=["Authentication"], dependencies=[Depends(get_current_user)])
 bearer_scheme = HTTPBearer()
 
 
 # 1. REGISTER (Onboarding): Create a new Organisation + default Profiles + its first Admin User
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@public_router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     normalized_email = payload.email.lower().strip()
     existing_user = db.query(User).filter(User.email == normalized_email).first()
@@ -66,7 +68,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 
 # 2. LOGIN: Verify credentials and return a JWT Token
-@router.post("/login", response_model=TokenResponse)
+@public_router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     normalized_email = payload.email.lower().strip()
     user = db.query(User).filter(User.email == normalized_email).first()
@@ -86,36 +88,10 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 
     return {"access_token": token, "token_type": "bearer"}
 
-@router.post("/organisation", response_model=OrganisationResponse, status_code=status.HTTP_201_CREATED)
-def create_organisation(payload: OrganisationCreate, db: Session = Depends(get_db)):
-    clean_name = payload.organisation_name.strip()
-    normalized_email = payload.email.lower().strip()
-
-    if db.query(Organisation).filter(Organisation.organisation_name == clean_name).first():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="organisation with this name already exists",
-        )
-    if db.query(Organisation).filter(Organisation.email == normalized_email).first():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="organisation email is already registered",
-        )
-
-    org = Organisation(
-        organisation_name=clean_name,
-        email=normalized_email,
-        hashed_password=hash_password(payload.password),
-    )
-    db.add(org)
-    db.commit()
-    db.refresh(org)
-    return org
-
 
 # 3. ME (Protected Route): Verify JWT and return the current user
 @router.get("/me", response_model=UserResponse)
-def get_current_user(
+def get_me(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: Session = Depends(get_db)
 ):
@@ -150,8 +126,14 @@ def get_all_users(organisationId: int | None = None, db: Session = Depends(get_d
     return db.query(User).filter(User.organisation_id == organisationId).all()
 
 @router.get('/users/{userId}', response_model= UserResponse)
-def get_all_users(userId: int, db: Session = Depends(get_db) ):
-    return db.query(User).filter(User.id == userId).first()
+def get_user_by_id(userId: int, db: Session = Depends(get_db) ):
+    user = db.query(User).filter(User.id == userId).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return user
 
 @router.delete("/organisation/{organisationId}", status_code=status.HTTP_200_OK)
 def deleteOrganisation(organisationId: int, db: Session = Depends(get_db)):
@@ -169,7 +151,7 @@ def deleteOrganisation(organisationId: int, db: Session = Depends(get_db)):
     return {"detail": f"Organisation {org.organisation_name} deleted"}
 
 @router.put("/inactive/{userId}", status_code= status.HTTP_200_OK)
-def inactive(userId : int, db: Session = Depends(get_db)):
+def inactive_user(userId : int, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.id == userId).first()
     if not user:
         raise HTTPException(
@@ -182,7 +164,7 @@ def inactive(userId : int, db: Session = Depends(get_db)):
     return {"detail": f"user with email {user.email} is now inactive"}
 
 @router.put("/active/{userId}", status_code= status.HTTP_200_OK)
-def inactive(userId : int, db: Session = Depends(get_db)):
+def activate_user(userId : int, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.id == userId).first()
     if not user:
         raise HTTPException(

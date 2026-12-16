@@ -1,3 +1,4 @@
+from unicodedata import name
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field
 
@@ -5,6 +6,7 @@ from pydantic import BaseModel, EmailStr, Field
 # What the client sends when signing up a new company + admin user (Onboarding)
 class RegisterRequest(BaseModel):
     organisation_name: str = Field(min_length=2, max_length=100)
+    name : str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=72)
 
@@ -48,8 +50,16 @@ class ProfileResponse(BaseModel):
 # What our API sends back when returning user info (notice: NO hashed_password!)
 class UserResponse(BaseModel):
     id: int
+    name: str
     email: EmailStr
     profile: ProfileResponse
     organisation : OrganisationResponse
 
     model_config = {"from_attributes": True}
+
+class UserInvite(BaseModel):
+    organisation_id: int
+    profile_id : int
+    name : str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    password: str | None = None

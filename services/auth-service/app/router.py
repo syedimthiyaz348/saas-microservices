@@ -1,3 +1,4 @@
+from unicodedata import name
 from fastapi.openapi.utils import status_code_ranges
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Organisation, Profile, User
-from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, OrganisationCreate
+from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, UserInvite
 from app.security import hash_password, verify_password, create_access_token, decode_access_token, get_current_user
 
 
@@ -55,6 +56,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
     # 3. Create the first Admin User linked to that Organisation and admin Profile
     user = User(
+        name=payload.name.strip(),
         email=normalized_email,
         hashed_password=hashed_pw,
         organisation_id=org.id,
@@ -175,3 +177,42 @@ def activate_user(userId : int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return {"detail": f"user with email {user.email} is now active"}
+
+@router.post("/userInvite", status_code=status.HTTP_201_CREATED)
+def user_invite(payload : UserInvite, db: Session = Depends(get_db)):
+    user_email = payload.email.lower().strip()
+    existed_user = db.query(User).filter(User.email == user_email).first()
+    org_not_available = db.query(Organisation).filter(Organisation.id == payload.organisation_id).first()
+    profile_available = db.query(Profile).filter(Profile.id == payload.profile_id, Profile.organisation_id == payload.organisation_id,).first()
+    if not org_not_available:
+        raise HTTPException(
+            status_code = status.HTTP_400_BAD_REQUEST,
+            detail="Organisation not exists"
+        )
+    if not profile_available:
+        raise HTTPException(
+            status_code = status.HTTP_400_BAD_REQUEST,
+            detail = "Profile not exists"
+        )
+    if existed_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email is already registered"
+        )
+    user_password = payload.password
+    if not user_password:
+        user_password = "User@123456"
+    hashed_pwd = hash_password(user_password)
+    user = User(
+        name=payload.name.strip(),
+        email=user_email,
+        hashed_password=hashed_pwd,
+        organisation_id=payload.organisation_id,
+        profile_id=payload.profile_id,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"detail" : f"{user.name} with {user.email} invited successfully"}
+
+

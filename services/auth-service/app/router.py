@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Organisation, Profile, User
-from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, UserInvite
+from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, UserInvite, SetPassword
 from app.security import hash_password, verify_password, create_access_token, decode_access_token, get_current_user
 
 
@@ -89,6 +89,23 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     })
 
     return {"access_token": token, "token_type": "bearer"}
+
+@public_router.put("/setPassword", status_code= status.HTTP_200_OK)
+def set_password(payload: SetPassword, db: Session = Depends(get_db)):
+    set_password_email = payload.email.lower().strip()
+    user = db.query(User).filter(User.email == set_password_email).first()
+
+    if not user:
+        raise HTTPException(
+            status_code = status.HTTP_404_NOT_FOUND,
+            detail=f"User with email {set_password_email} doesn't exists"
+        )
+
+    new_hashed_password = hash_password(payload.newPassword)
+    user.hashed_password = new_hashed_password
+    db.commit()
+    db.refresh(user)
+    return {"detail" : "Password set successfully"}
 
 
 # 3. ME (Protected Route): Verify JWT and return the current user
@@ -214,5 +231,8 @@ def user_invite(payload : UserInvite, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return {"detail" : f"{user.name} with {user.email} invited successfully"}
+
+
+
 
 

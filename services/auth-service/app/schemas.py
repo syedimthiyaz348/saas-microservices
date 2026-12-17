@@ -63,3 +63,11 @@ class UserInvite(BaseModel):
     name : str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str | None = None
+
+    model_config = {"from_attributes": True}
+
+class SetPassword(BaseModel):
+    email: EmailStr
+    newPassword: str
+
+    model_config = {"from_attributes": True}

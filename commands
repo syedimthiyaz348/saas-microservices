@@ -9,3 +9,9 @@ uvicorn app.main:app --reload --port 8000
 cd services\notification-service
 set PYTHONPATH=C:\Users\FinCity\Documents\GitHub\saas-microservices
 uvicorn app.main:app --reload --port 8001
+
+
+
+#UI
+cd C:\Users\FinCity\Documents\GitHub\saas-microservices
+.venv\Scripts\python.exe api-tester\server.py

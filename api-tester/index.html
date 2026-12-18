@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaaS Microservices — API Tester</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <h1>SaaS Microservices API Tester</h1>
+          <span class="subtitle">Multi-service endpoint runner &amp; OpenAPI sync</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="token-pill" id="tokenStatusPill" title="JWT Bearer Token status">
+          <span class="pill-dot"></span>
+          <span id="tokenStatusText">No JWT Token</span>
+        </div>
+
+        <label class="toggle-chip" title="Route requests through local server.py /proxy to avoid CORS errors">
+          <input type="checkbox" id="useProxyToggle" checked />
+          <span>Local Proxy</span>
+        </label>
+
+        <button class="btn btn-secondary btn-sm" id="openAddServiceBtn">+ Add / Sync Service</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <div class="section-header">
+            <span>Services</span>
+            <button class="btn-link" id="checkAllHealthBtn" title="Ping all configured services">Check all</button>
+          </div>
+          <div class="service-list" id="serviceList"></div>
+        </div>
+
+        <div class="sidebar-section endpoints-section">
+          <div class="section-header">
+            <span id="activeServiceLabel">Endpoints</span>
+            <button class="btn-link" id="syncActiveOpenApiBtn" title="Fetch /openapi.json from active service">Sync OpenAPI</button>
+          </div>
+          <input
+            type="search"
+            id="endpointSearch"
+            class="search-input"
+            placeholder="Filter endpoints (e.g. login, users)..."
+          />
+          <div class="endpoint-list" id="endpointList"></div>
+        </div>
+      </aside>
+
+      <!-- Main Panel -->
+      <main class="main-panel">
+        <!-- Auth & Base URL Bar -->
+        <section class="card auth-bar">
+          <div class="auth-row">
+            <div class="field-group grow">
+              <label for="baseUrlInput">Service Base URL</label>
+              <div class="inline-row">
+                <input type="text" id="baseUrlInput" placeholder="http://127.0.0.1:8000" />
+                <button class="btn btn-secondary btn-sm" id="checkHealthBtn">Ping</button>
+                <span class="health-badge" id="activeHealthBadge">Unknown</span>
+              </div>
+            </div>
+
+            <div class="field-group grow-2">
+              <label for="bearerTokenInput">
+                JWT Bearer Token
+                <span class="muted" id="jwtClaimsPreview"></span>
+              </label>
+              <div class="inline-row">
+                <input
+                  type="text"
+                  id="bearerTokenInput"
+                  placeholder="Auto-captured on POST /auth/login or paste JWT here..."
+                />
+                <label class="toggle-chip compact" title="Attach Authorization header automatically">
+                  <input type="checkbox" id="autoAuthToggle" checked />
+                  <span>Auto</span>
+                </label>
+                <button class="btn btn-ghost btn-sm" id="clearTokenBtn">Clear</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Request Builder -->
+        <section class="card request-card">
+          <div class="endpoint-meta">
+            <div class="endpoint-title-row">
+              <span class="method-badge" id="reqMethodBadge">GET</span>
+              <h2 id="reqTitle">Select an endpoint</h2>
+              <span class="auth-tag" id="reqAuthBadge">Public</span>
+            </div>
+            <p class="endpoint-desc" id="reqDescription"></p>
+          </div>
+
+          <div class="url-bar">
+            <select id="reqMethodSelect" aria-label="HTTP Method">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+            <input type="text" id="reqPathInput" placeholder="/auth/users" />
+            <button class="btn btn-primary" id="sendRequestBtn">Send <span class="kbd">Ctrl+↵</span></button>
+          </div>
+
+          <!-- Request Sub-Tabs -->
+          <div class="tabs" id="requestTabs">
+            <button class="tab active" data-tab="paramsTab">Params <span class="count-pill" id="paramsCount">0</span></button>
+            <button class="tab" data-tab="bodyTab">Body (JSON)</button>
+            <button class="tab" data-tab="headersTab">Headers <span class="count-pill" id="headersCount">0</span></button>
+            <button class="tab" data-tab="curlTab">cURL</button>
+          </div>
+
+          <div class="tab-content active" id="paramsTab">
+            <div id="pathParamsContainer" class="param-block hidden">
+              <h4>Path Parameters</h4>
+              <div id="pathParamsList" class="kv-grid"></div>
+            </div>
+
+            <div id="queryParamsContainer" class="param-block">
+              <div class="param-header">
+                <h4>Query Parameters</h4>
+                <button class="btn-link" id="addQueryParamBtn">+ Add query param</button>
+              </div>
+              <div id="queryParamsList" class="kv-grid"></div>
+            </div>
+          </div>
+
+          <div class="tab-content" id="bodyTab">
+            <div class="editor-toolbar">
+              <span class="muted">JSON Request Body</span>
+              <div class="inline-row">
+                <button class="btn btn-ghost btn-sm" id="formatBodyBtn">Format JSON</button>
+                <button class="btn btn-ghost btn-sm" id="resetBodyBtn">Reset Sample</button>
+              </div>
+            </div>
+            <textarea id="reqBodyInput" spellcheck="false" placeholder="{}"></textarea>
+            <div class="error-inline hidden" id="jsonErrorMsg"></div>
+          </div>
+
+          <div class="tab-content" id="headersTab">
+            <div class="param-header">
+              <h4>Request Headers</h4>
+              <button class="btn-link" id="addHeaderBtn">+ Add header</button>
+            </div>
+            <div id="headersList" class="kv-grid"></div>
+          </div>
+
+          <div class="tab-content" id="curlTab">
+            <div class="editor-toolbar">
+              <span class="muted">Generated cURL command</span>
+              <button class="btn btn-ghost btn-sm" id="copyCurlBtn">Copy cURL</button>
+            </div>
+            <pre class="code-box" id="curlPreview"></pre>
+          </div>
+        </section>
+
+        <!-- Response Viewer -->
+        <section class="card response-card">
+          <div class="response-header">
+            <div class="response-status-row">
+              <h3>Response</h3>
+              <span class="status-badge neutral" id="respStatusBadge">Ready</span>
+              <span class="meta-stat" id="respTime"></span>
+              <span class="meta-stat" id="respSize"></span>
+            </div>
+            <div class="inline-row">
+              <button class="btn btn-ghost btn-sm" id="copyRespBtn">Copy Body</button>
+            </div>
+          </div>
+
+          <div class="tabs" id="responseTabs">
+            <button class="tab active" data-rtab="respBodyTab">Pretty JSON</button>
+            <button class="tab" data-rtab="respRawTab">Raw</button>
+            <button class="tab" data-rtab="respHeadersTab">Headers <span class="count-pill" id="respHeadersCount">0</span></button>
+            <button class="tab" data-rtab="historyTab">History <span class="count-pill" id="historyCount">0</span></button>
+          </div>
+
+          <div class="rtab-content active" id="respBodyTab">
+            <pre class="code-box response-box" id="respPrettyBody">Click "Send" to test the selected endpoint.</pre>
+          </div>
+          <div class="rtab-content" id="respRawTab">
+            <pre class="code-box response-box" id="respRawBody"></pre>
+          </div>
+          <div class="rtab-content" id="respHeadersTab">
+            <pre class="code-box response-box" id="respHeadersBody">{}</pre>
+          </div>
+          <div class="rtab-content" id="historyTab">
+            <div class="history-list" id="historyList">
+              <p class="muted">No requests sent yet.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Add / Sync Service Modal -->
+  <div class="modal-backdrop hidden" id="serviceModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Add Microservice &amp; Sync OpenAPI</h3>
+        <button class="btn-link" id="closeServiceModalBtn">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="newServiceName">Service Name</label>
+          <input type="text" id="newServiceName" placeholder="e.g. product-service or notification-service" />
+        </div>
+        <div class="field-group">
+          <label for="newServiceUrl">Base URL</label>
+          <input type="text" id="newServiceUrl" placeholder="e.g. http://127.0.0.1:8001" />
+        </div>
+        <p class="muted">
+          If the FastAPI service is running, we will fetch <code>/openapi.json</code> and automatically import all its endpoints and request schemas.
+        </p>
+        <div class="error-inline hidden" id="serviceModalError"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="addEmptyServiceBtn">Add Blank Service</button>
+        <button class="btn btn-primary" id="syncAndAddServiceBtn">Sync OpenAPI &amp; Add</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

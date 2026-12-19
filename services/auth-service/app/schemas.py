@@ -71,3 +71,10 @@ class SetPassword(BaseModel):
     newPassword: str
 
     model_config = {"from_attributes": True}
+
+class ResetPasswordRequest(BaseModel):
+    email : EmailStr
+    oldPassword : str
+    newPassword : str
+
+    model_config = {"from_attributes": True}

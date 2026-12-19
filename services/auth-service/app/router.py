@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Organisation, Profile, User
-from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, UserInvite, SetPassword
+from app.schemas import RegisterRequest, LoginRequest, TokenResponse, UserResponse, OrganisationResponse, UserInvite, SetPassword, ResetPasswordRequest
 from app.security import hash_password, verify_password, create_access_token, decode_access_token, get_current_user
 
 
@@ -231,6 +231,26 @@ def user_invite(payload : UserInvite, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return {"detail" : f"{user.name} with {user.email} invited successfully"}
+
+
+@router.put("/resetPassword", status_code=status.HTTP_201_CREATED)
+def resetPassword(payload : ResetPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(payload.email == User.email).first()
+    if not user :
+        raise HTTPException(
+            status_code = status.HTTP_404_NOT_FOUND,
+            detail=f"User with email {payload.email} doesn't exists"
+        )
+    if not verify_password(payload.oldPassword, user.hashed_password):
+        raise HTTPException(
+            status_code = status.HTTP_401_UNAUTHORIZED,
+            detail = "Old password is Incorrect"
+        )
+    hashing_newPassword = hash_password(payload.newPassword)
+    user.hashed_password = hashing_newPassword
+    db.commit()
+    db.refresh(user)
+    return {"detail" : "Password changed successfully"}
 
 
 
